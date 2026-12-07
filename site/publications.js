@@ -1,14 +1,10 @@
 const publicationsList = document.getElementById("pubList");
 const publicationsTags = document.getElementById("pubTags");
 const publicationsSearchInput = document.getElementById("pubSearchInput");
-const publicationsSearchButton = document.getElementById("pubSearchBtn");
 const publicationsResetButton = document.getElementById("pubResetBtn");
-const publicationsKeyTrack = document.getElementById("pubKeyTrack");
-const publicationsKeyTrackWrap = document.getElementById("pubKeyTrackWrap");
-const publicationsPrevButton = document.getElementById("pubPrev");
-const publicationsNextButton = document.getElementById("pubNext");
+const publicationsCount = document.getElementById("pubCount");
+const citationNodes = new Map();
 
-const DEFAULT_PLACEHOLDER_COVER = "assets/images/publications/placeholder-cover.svg";
 const OPENALEX_WORKS_URL = "https://api.openalex.org/works";
 const OPENALEX_DOI_BATCH_SIZE = 50;
 
@@ -80,185 +76,185 @@ const getPublicationDoi = (publication) => {
 };
 
 const getPublicationButtons = (publication) => {
-  if (Array.isArray(publication.buttons) && publication.buttons.length > 0) {
-    return publication.buttons.filter((button) => button && isUsableLink(button.link));
-  }
-
-  if (isUsableLink(publication.link)) {
-    return [{ title: "Publisher Link", link: publication.link }];
-  }
-
-  return [];
+  const links = (publication.buttons ?? []).filter((button) => button && isUsableLink(button.link));
+  const primary = isUsableLink(publication.link)
+    ? publication.link
+    : links.find(({ title }) => /^publisher(?: link)?$/i.test(title))?.link;
+  const readTitle = publication.tags?.includes("preprint") ? "Read preprint" : "Read paper";
+  const order = ["PDF", "CODE", "DATA"];
+  const rank = (title) => {
+    const index = order.indexOf((title ?? "").toUpperCase());
+    return index === -1 ? order.length : index;
+  };
+  const resources = links.filter(({ link }) => link !== primary)
+    .sort((left, right) => rank(left.title) - rank(right.title));
+  return primary ? [{ title: readTitle, link: primary, primary: true }, ...resources] : resources;
 };
 
-const sortByCreatedAtDescending = (left, right) => {
-  const leftDate = Number(left.created_at) || 0;
-  const rightDate = Number(right.created_at) || 0;
-  return rightDate - leftDate;
-};
+const sortByPublicationDate = (left, right) =>
+  (right.publication_date ?? "").localeCompare(left.publication_date ?? "");
 
 const getFilteredPublications = () => {
-  const normalizedQuery = publicationsState.query.trim().toLowerCase();
+  const terms = publicationsState.query.toLowerCase().split(/\s+/).filter(Boolean);
+  return publicationsState.items.filter((publication) => {
+    if (publicationsState.activeTag !== "all" && !publication.tags?.includes(publicationsState.activeTag)) {
+      return false;
+    }
 
-  return publicationsState.items
-    .filter((publication) => {
-      if (publicationsState.activeTag === "all") {
-        return true;
-      }
-
-      return Array.isArray(publication.tags) && publication.tags.includes(publicationsState.activeTag);
-    })
-    .filter((publication) => {
-      if (!normalizedQuery) {
-        return true;
-      }
-
-      const searchableContent = [publication.title, toPlainText(publication.content), publication.publisher]
-        .join(" ")
-        .toLowerCase();
-
-      return searchableContent.includes(normalizedQuery);
-    })
-    .sort(sortByCreatedAtDescending);
+    const searchableContent = [publication.title, toPlainText(publication.content), publication.publisher,
+      publication.publication_date].join(" ").toLowerCase();
+    return terms.every((term) => searchableContent.includes(term));
+  }).sort(sortByPublicationDate);
 };
 
-const renderNoResults = () => {
-  if (!publicationsList) {
-    return;
-  }
-
-  publicationsList.innerHTML = "";
-  const empty = document.createElement("li");
-  empty.className = "pub-empty";
-  empty.textContent = "No publications found. Add items in content/publications.json.";
-  publicationsList.appendChild(empty);
+const formatPublicationDate = (date = "") => {
+  if (!/^\d{4}-\d{2}(?:-\d{2})?$/.test(date)) return date;
+  const [year, month] = date.split("-").map(Number);
+  return new Intl.DateTimeFormat("en", { month: "short", year: "numeric", timeZone: "UTC" })
+    .format(new Date(Date.UTC(year, month - 1, 1)));
 };
 
-const createCoverNode = (publication) => {
-  const link = isUsableLink(publication.link) ? publication.link : null;
-  const imageSrc = publication.image || DEFAULT_PLACEHOLDER_COVER;
-
-  const image = document.createElement("img");
-  image.className = "pub-cover";
-  image.loading = "lazy";
-  image.src = window.resolveSiteUrl(imageSrc);
-  image.alt = publication.title || "Publication cover image";
-
-  if (link) {
-    const anchor = document.createElement("a");
-    anchor.className = "pub-cover-link";
-    anchor.href = link;
-    anchor.target = "_blank";
-    anchor.rel = "noopener noreferrer";
-    anchor.setAttribute("aria-label", publication.title || "Publication link");
-    anchor.appendChild(image);
-    return anchor;
-  }
-
-  const cover = document.createElement("div");
-  cover.className = "pub-cover-link";
-  cover.appendChild(image);
-  return cover;
+const setExternalLink = (anchor, url) => {
+  anchor.href = url;
+  anchor.target = "_blank";
+  anchor.rel = "noopener noreferrer";
 };
 
-const createTitleNode = (publication) => {
-  if (isUsableLink(publication.link)) {
-    const title = document.createElement("a");
-    title.className = "pub-item-title";
-    title.href = publication.link;
-    title.target = "_blank";
-    title.rel = "noopener noreferrer";
-    title.textContent = publication.title || "Untitled publication";
-    return title;
-  }
+const renderSelectedPapers = () => {
+  const grid = document.getElementById("pubFeaturedGrid");
+  const featured = publicationsState.items.filter((item) => item.featured_image && isUsableLink(item.link))
+    .sort(sortByPublicationDate);
+  if (!featured.length) return;
 
-  const title = document.createElement("span");
+  featured.forEach((publication) => {
+    const card = document.createElement("a");
+    card.className = "pub-featured-card";
+    setExternalLink(card, publication.link);
+    const details = document.createElement("div");
+    const title = document.createElement("h3");
+    title.textContent = publication.title;
+    const venue = document.createElement("p");
+    venue.textContent = [publication.publisher, publication.publication_date?.slice(0, 4)].filter(Boolean).join(" · ");
+    details.append(title, venue);
+
+    const image = document.createElement("img");
+    image.src = window.resolveSiteUrl(publication.featured_image);
+    image.alt = "";
+    card.append(details, image);
+    grid.appendChild(card);
+  });
+  document.getElementById("pubFeatured").hidden = false;
+};
+
+const createAuthors = (publication) => {
+  const authors = document.createElement("p");
+  authors.className = "pub-item-authors";
+  const name = /\b(Aakash (?:Madhav |M\. )?Rao)\b/gi;
+  toPlainText(publication.content).split(name).forEach((part, index) => {
+    if (index % 2 === 0) {
+      authors.append(part);
+      return;
+    }
+    const emphasized = document.createElement("strong");
+    emphasized.textContent = part;
+    authors.append(emphasized);
+  });
+  return authors;
+};
+
+const renderCitationCounts = () => {
+  citationNodes.forEach((node, publication) => {
+    const manual = Number.isInteger(publication.citation_count) ? publication.citation_count : 0;
+    const openAlex = publication.openAlexCitationCount ?? 0;
+    const count = Math.max(manual, openAlex);
+    node.hidden = count <= 0;
+    if (node.hidden) return;
+
+    const sourceLabel = openAlex >= manual ? "OpenAlex" : "the site's manual count";
+    node.title = `Citation count from ${sourceLabel}`;
+    const value = document.createElement("strong");
+    value.textContent = count.toLocaleString();
+    const source = document.createElement("span");
+    source.className = "pub-citation-source";
+    source.textContent = ` from ${sourceLabel}`;
+    node.replaceChildren("Cited by ", value, source);
+  });
+};
+
+const createPublicationItem = (publication) => {
+  const item = document.createElement("li");
+  item.className = "pub-item";
+
+  const title = document.createElement("h4");
   title.className = "pub-item-title";
   title.textContent = publication.title || "Untitled publication";
-  return title;
-};
 
-const createCitationCountNode = (publication) => {
-  if (!Number.isInteger(publication.citationCount) || publication.citationCount < 0) {
-    return null;
-  }
+  const publisher = document.createElement("p");
+  publisher.className = "pub-item-publisher";
+  publisher.textContent = [publication.publisher, formatPublicationDate(publication.publication_date)]
+    .filter(Boolean).join(" · ");
 
   const citation = document.createElement("span");
   citation.className = "pub-citation-count";
-  citation.setAttribute("aria-label", `${publication.citationCount} citations`);
+  citation.hidden = true;
+  citationNodes.set(publication, citation);
+  publisher.append(" ", citation);
 
-  const icon = document.createElement("i");
-  icon.className = "fa-brands fa-google-scholar";
-  icon.setAttribute("aria-hidden", "true");
+  item.append(title, createAuthors(publication), publisher);
 
-  const count = document.createElement("span");
-  count.textContent = String(publication.citationCount);
-
-  citation.appendChild(icon);
-  citation.appendChild(count);
-  return citation;
+  const links = getPublicationButtons(publication);
+  if (links.length) {
+    const actions = document.createElement("div");
+    actions.className = "pub-item-links";
+    links.forEach(({ title, link, primary }) => {
+      const action = document.createElement("a");
+      action.className = primary ? "pub-link-btn pub-link-primary" : "pub-link-btn";
+      setExternalLink(action, link);
+      action.textContent = title || "Link";
+      actions.appendChild(action);
+    });
+    item.appendChild(actions);
+  }
+  return item;
 };
 
 const renderPublicationList = () => {
-  if (!publicationsList) {
-    return;
-  }
-
   const publications = getFilteredPublications();
-  publicationsList.innerHTML = "";
+  const filtered = publicationsState.query.trim() || publicationsState.activeTag !== "all";
+  const count = publications.length;
+  publicationsCount.textContent = filtered
+    ? `${count} of ${publicationsState.items.length} publications`
+    : `${count} publication${count === 1 ? "" : "s"}`;
+  publicationsResetButton.disabled = !filtered;
+  citationNodes.clear();
+  publicationsList.replaceChildren();
 
-  if (publications.length === 0) {
-    renderNoResults();
+  if (!count) {
+    const empty = document.createElement("p");
+    empty.className = "pub-empty";
+    empty.textContent = filtered ? "No publications match your search." : "No publications to show.";
+    publicationsList.appendChild(empty);
     return;
   }
 
+  const years = new Map();
   publications.forEach((publication) => {
-    const item = document.createElement("li");
-    item.className = "pub-item";
-
-    item.appendChild(createCoverNode(publication));
-
-    const body = document.createElement("div");
-    body.className = "pub-item-body";
-
-    body.appendChild(createTitleNode(publication));
-
-    const authors = document.createElement("p");
-    authors.className = "pub-item-authors";
-    authors.textContent = toPlainText(publication.content);
-    body.appendChild(authors);
-
-    const publisher = document.createElement("p");
-    publisher.className = "pub-item-publisher";
-    publisher.textContent = publication.publisher || "";
-    body.appendChild(publisher);
-
-    const citationCount = createCitationCountNode(publication);
-    if (citationCount) {
-      body.appendChild(citationCount);
+    const year = publication.publication_date?.slice(0, 4) || "Undated";
+    if (!years.has(year)) {
+      const section = document.createElement("section");
+      section.className = "pub-year-group";
+      const heading = document.createElement("h3");
+      heading.className = "pub-year";
+      heading.textContent = year;
+      const list = document.createElement("ul");
+      list.className = "pub-list";
+      section.append(heading, list);
+      publicationsList.appendChild(section);
+      years.set(year, list);
     }
-
-    const links = getPublicationButtons(publication);
-    if (links.length > 0) {
-      const buttons = document.createElement("div");
-      buttons.className = "pub-item-links";
-
-      links.forEach((button) => {
-        const action = document.createElement("a");
-        action.className = "pub-link-btn";
-        action.href = button.link;
-        action.target = "_blank";
-        action.rel = "noopener noreferrer";
-        action.textContent = button.title || "Link";
-        buttons.appendChild(action);
-      });
-
-      body.appendChild(buttons);
-    }
-
-    item.appendChild(body);
-    publicationsList.appendChild(item);
+    years.get(year).appendChild(createPublicationItem(publication));
   });
+  renderCitationCounts();
 };
 
 const fetchOpenAlexCitationCounts = async () => {
@@ -303,140 +299,45 @@ const fetchOpenAlexCitationCounts = async () => {
   publicationsState.items.forEach((publication) => {
     const doi = getPublicationDoi(publication);
     if (doi && citationCountsByDoi.has(doi)) {
-      publication.citationCount = citationCountsByDoi.get(doi);
+      publication.openAlexCitationCount = citationCountsByDoi.get(doi);
     }
   });
 };
 
+const selectTag = (tag) => {
+  publicationsState.activeTag = tag;
+  publicationsTags.querySelectorAll("button").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.tag === tag));
+  });
+  renderPublicationList();
+};
+
 const renderTagFilters = () => {
-  if (!publicationsTags) {
-    return;
-  }
-
-  publicationsTags.innerHTML = "";
   const tags = [{ id: "all", title: "All" }, ...publicationsState.tags];
-
-  tags.forEach((tag) => {
+  tags.forEach(({ id, title }) => {
     const button = document.createElement("button");
     button.className = "pub-tag-btn";
     button.type = "button";
-    button.dataset.tag = tag.id;
-    button.textContent = tag.title;
-
-    if (tag.id === publicationsState.activeTag) {
-      button.classList.add("is-active");
-    }
-
-    button.addEventListener("click", () => {
-      publicationsState.activeTag = tag.id;
-      renderTagFilters();
-      renderPublicationList();
-    });
-
+    button.dataset.tag = id;
+    button.textContent = title;
+    button.setAttribute("aria-pressed", String(id === publicationsState.activeTag));
+    button.addEventListener("click", () => selectTag(id));
     publicationsTags.appendChild(button);
   });
 };
 
-const renderKeyCarousel = () => {
-  if (!publicationsKeyTrack) {
-    return;
-  }
-
-  publicationsKeyTrack.innerHTML = "";
-  const keyPublications = publicationsState.items
-    .filter((publication) => Array.isArray(publication.tags) && publication.tags.includes("key_publications"))
-    .sort(sortByCreatedAtDescending);
-
-  const displayItems = keyPublications.length > 0 ? keyPublications : publicationsState.items.slice().sort(sortByCreatedAtDescending).slice(0, 6);
-
-  if (displayItems.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "pub-empty";
-    empty.textContent = "Add your key publications in content/publications.json.";
-    publicationsKeyTrack.appendChild(empty);
-    return;
-  }
-
-  displayItems.forEach((publication) => {
-    const image = document.createElement("img");
-    image.loading = "lazy";
-    image.src = window.resolveSiteUrl(publication.image || DEFAULT_PLACEHOLDER_COVER);
-    image.alt = publication.title || "Key publication cover";
-
-    if (isUsableLink(publication.link)) {
-      const link = document.createElement("a");
-      link.className = "pub-key-item";
-      link.href = publication.link;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.setAttribute("aria-label", publication.title || "Key publication");
-      link.appendChild(image);
-      publicationsKeyTrack.appendChild(link);
-      return;
-    }
-
-    const box = document.createElement("div");
-    box.className = "pub-key-item";
-    box.appendChild(image);
-    publicationsKeyTrack.appendChild(box);
-  });
-};
-
 const attachSearchHandlers = () => {
-  if (!publicationsSearchInput || !publicationsSearchButton || !publicationsResetButton) {
-    return;
-  }
-
-  const applySearch = () => {
-    publicationsState.query = publicationsSearchInput.value || "";
+  publicationsSearchInput.addEventListener("input", () => {
+    publicationsState.query = publicationsSearchInput.value;
     renderPublicationList();
-  };
-
-  publicationsSearchInput.addEventListener("input", applySearch);
-  publicationsSearchInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      applySearch();
-    }
   });
-
-  publicationsSearchButton.addEventListener("click", applySearch);
 
   publicationsResetButton.addEventListener("click", () => {
     publicationsState.query = "";
-    publicationsState.activeTag = "all";
     publicationsSearchInput.value = "";
-    renderTagFilters();
-    renderPublicationList();
+    selectTag("all");
+    publicationsSearchInput.focus();
   });
-};
-
-const attachCarouselControls = () => {
-  if (!publicationsKeyTrackWrap || !publicationsPrevButton || !publicationsNextButton) {
-    return;
-  }
-
-  const getStep = () => Math.max(220, Math.round(publicationsKeyTrackWrap.clientWidth * 0.75));
-
-  publicationsPrevButton.addEventListener("click", () => {
-    publicationsKeyTrackWrap.scrollBy({ left: -getStep(), behavior: "smooth" });
-  });
-
-  publicationsNextButton.addEventListener("click", () => {
-    publicationsKeyTrackWrap.scrollBy({ left: getStep(), behavior: "smooth" });
-  });
-};
-
-const renderLoadingError = () => {
-  if (!publicationsList) {
-    return;
-  }
-
-  publicationsList.innerHTML = "";
-  const error = document.createElement("li");
-  error.className = "pub-empty";
-  error.textContent = "Unable to load publications right now.";
-  publicationsList.appendChild(error);
 };
 
 const initializePublicationsPage = async () => {
@@ -457,27 +358,22 @@ const initializePublicationsPage = async () => {
     const [items, tags] = await Promise.all([itemsResponse.json(), tagsResponse.json()]);
     publicationsState.items = Array.isArray(items) ? items : [];
     publicationsState.tags = Array.isArray(tags)
-      ? tags.map((tag) => ({
-          id: tag.name,
-          title: tag.title || tag.name
-        }))
+      ? tags.filter((tag) => tag.name !== "key_publications" && publicationsState.items.some((item) => item.tags?.includes(tag.name)))
+        .map((tag) => ({ id: tag.name, title: tag.title || tag.name }))
       : [];
 
-    renderKeyCarousel();
+    renderSelectedPapers();
     renderTagFilters();
     renderPublicationList();
     attachSearchHandlers();
-    attachCarouselControls();
 
     fetchOpenAlexCitationCounts()
-      .then(() => {
-        renderPublicationList();
-      })
+      .then(renderCitationCounts)
       .catch(() => {
         // Citation counts are optional; keep the publication list visible if OpenAlex is unavailable.
       });
-  } catch (error) {
-    renderLoadingError();
+  } catch {
+    publicationsCount.textContent = "Unable to load publications right now.";
   }
 };
 

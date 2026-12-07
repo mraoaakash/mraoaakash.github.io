@@ -15,34 +15,26 @@
     <section class="pub-section" aria-labelledby="pub-title">
       <div class="pub-heading">
         <h1 id="pub-title">Publications</h1>
-        <hr>
       </div>
 
-      <div class="pub-key-carousel" aria-label="Key publications carousel">
-        <button class="pub-arrow" id="pubPrev" aria-label="Previous publications">
-          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
-        </button>
-        <div class="pub-key-track-wrap" id="pubKeyTrackWrap">
-          <div class="pub-key-track" id="pubKeyTrack"></div>
+      <section class="pub-featured" id="pubFeatured" aria-labelledby="pub-featured-title" hidden>
+        <h2 id="pub-featured-title">Selected papers</h2>
+        <div class="pub-featured-grid" id="pubFeaturedGrid"></div>
+      </section>
+
+      <section class="pub-bibliography" aria-labelledby="pub-bibliography-title">
+        <h2 id="pub-bibliography-title">Bibliography</h2>
+        <div class="pub-filter-row">
+          <input type="search" id="pubSearchInput" class="pub-search-input" aria-label="Search publications"
+            placeholder="Search by title, author, or year">
+          <div class="pub-tags" id="pubTags" role="group" aria-label="Publication type"></div>
         </div>
-        <button class="pub-arrow" id="pubNext" aria-label="Next publications">
-          <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-        </button>
-      </div>
-
-      <div class="pub-tags" id="pubTags"></div>
-
-      <div class="pub-filter-row">
-        <div class="pub-search">
-          <input type="text" id="pubSearchInput" class="pub-search-input" placeholder="Search...">
-          <button id="pubSearchBtn" class="pub-search-btn" aria-label="Search publications">
-            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-          </button>
+        <div class="pub-results">
+          <p id="pubCount" role="status" aria-atomic="true">Loading publications…</p>
+          <button type="button" id="pubResetBtn" class="pub-reset-btn" disabled>Clear filters</button>
         </div>
-        <button id="pubResetBtn" class="pub-reset-btn">Reset</button>
-      </div>
-
-      <ul class="pub-list" id="pubList" aria-live="polite"></ul>
+        <div id="pubList"></div>
+      </section>
     </section>
   </main>
 

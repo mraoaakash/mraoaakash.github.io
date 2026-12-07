@@ -9,7 +9,12 @@ const contentTargets = [
   ".cv-section > *",
   ".news-page-heading > *",
   ".news-item",
-  ".pub-section > :not(.pub-list)",
+  ".pub-heading",
+  ".pub-featured > h2",
+  ".pub-featured-card",
+  ".pub-bibliography > h2",
+  ".pub-filter-row",
+  ".pub-year",
   ".pub-list > .pub-item"
 ].join(", ");
 
