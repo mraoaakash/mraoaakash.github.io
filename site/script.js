@@ -39,7 +39,8 @@ const setSiteContent = (site) => {
     const home = document.createElement("a");
     home.className = "site-name";
     home.href = new URL("index.html", siteRootUrl).href;
-    home.textContent = site.name;
+    home.textContent = "AR";
+    home.setAttribute("aria-label", `${site.name} home`);
     const actions = document.createElement("div");
     actions.className = "topbar-actions";
     const dropdown = document.createElement("div");
@@ -55,12 +56,18 @@ const setSiteContent = (site) => {
     const list = document.createElement("ul");
     list.className = "menu-list";
     list.id = "topMenu";
-    list.hidden = true;
     (site.navigation || []).forEach((item) => {
       const listItem = document.createElement("li");
       const link = document.createElement("a");
       link.href = new URL(item.path, siteRootUrl).href;
       link.textContent = item.label;
+      const isCurrent = link.pathname === window.location.pathname
+        || (item.path === "index.html" && window.location.pathname === siteRootUrl.pathname);
+      if (isCurrent) link.setAttribute("aria-current", "page");
+      if (item.path === "pages/projects.html" &&
+          window.location.pathname.startsWith(new URL("pages/projects/", siteRootUrl).pathname)) {
+        link.setAttribute("aria-current", "location");
+      }
       listItem.appendChild(link);
       list.appendChild(listItem);
     });
@@ -85,8 +92,8 @@ const setSiteContent = (site) => {
   });
   renderLastUpdated();
 
-  const aboutTitle = document.getElementById("aboutTitle");
-  if (aboutTitle) aboutTitle.textContent = `About ${site.short_name || site.name}`;
+  const aboutTitle = document.querySelector("#aboutTitle .hero-name");
+  if (aboutTitle) aboutTitle.textContent = site.name;
   const bio = document.getElementById("aboutBio");
   if (bio) bio.innerHTML = site.bio_html || "";
   const profileImage = document.getElementById("profileImage");
@@ -151,34 +158,61 @@ const initializeMenu = () => {
   const topMenu = document.getElementById("topMenu");
   if (!menuToggle || !topMenu) return;
   const icon = menuToggle.querySelector("i");
+  const menuMotion = window.matchMedia("(max-width: 720px) and (prefers-reduced-motion: no-preference)");
+  let menuAnimation;
 
-  const setMenuOpen = (isOpen) => {
+  const resetMenuAnimation = () => {
+    menuAnimation?.revert();
+    menuAnimation = undefined;
+    topMenu.classList.remove("is-closing");
+    topMenu.inert = false;
+  };
+
+  menuMotion.addEventListener("change", resetMenuAnimation);
+
+  const isMenuOpen = () => menuToggle.getAttribute("aria-expanded") === "true";
+  const setMenuOpen = (isOpen, animate = true) => {
+    resetMenuAnimation();
     menuToggle.setAttribute("aria-expanded", String(isOpen));
-    topMenu.hidden = !isOpen;
 
     if (icon) {
       icon.classList.toggle("fa-bars", !isOpen);
       icon.classList.toggle("fa-bars-staggered", isOpen);
     }
+
+    if (!animate || !menuMotion.matches || !window.gsap) return;
+
+    const offset = { opacity: 0, y: -6 };
+    if (!isOpen) {
+      topMenu.classList.add("is-closing");
+      topMenu.inert = true;
+    }
+    const options = {
+      duration: isOpen ? 0.32 : 0.25,
+      ease: isOpen ? "power2.out" : "power2.in",
+      onComplete: resetMenuAnimation
+    };
+    menuAnimation = isOpen
+      ? window.gsap.from(topMenu, { ...offset, ...options })
+      : window.gsap.to(topMenu, { ...offset, ...options });
   };
 
-  setMenuOpen(false);
+  setMenuOpen(false, false);
 
   menuToggle.addEventListener("click", (event) => {
     event.stopPropagation();
-    const isOpen = menuToggle.getAttribute("aria-expanded") === "true";
-    setMenuOpen(!isOpen);
+    setMenuOpen(!isMenuOpen());
   });
 
   document.addEventListener("click", (event) => {
     const target = event.target;
-    if (!topMenu.hidden && target instanceof Node && !topMenu.contains(target) && !menuToggle.contains(target)) {
+    if (isMenuOpen() && target instanceof Node && !topMenu.contains(target) && !menuToggle.contains(target)) {
       setMenuOpen(false);
     }
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !topMenu.hidden) {
+    if (event.key === "Escape" && isMenuOpen()) {
       setMenuOpen(false);
       menuToggle.focus();
     }
@@ -186,3 +220,46 @@ const initializeMenu = () => {
 };
 
 window.siteConfigPromise.then(initializeMenu).catch(() => {});
+
+const lenisBaseUrl = "https://unpkg.com/lenis@1.3.30/dist/";
+const lenisStylesheet = document.createElement("link");
+lenisStylesheet.rel = "stylesheet";
+lenisStylesheet.href = `${lenisBaseUrl}lenis.css`;
+document.head.appendChild(lenisStylesheet);
+
+const lenisScript = document.createElement("script");
+lenisScript.src = `${lenisBaseUrl}lenis.min.js`;
+lenisScript.addEventListener("load", () => {
+  new window.Lenis({
+    autoRaf: true,
+    allowNestedScroll: true,
+    stopInertiaOnNavigate: true,
+    respectReducedMotion: true
+  });
+});
+document.head.appendChild(lenisScript);
+
+const gsapReady = new Promise((resolve) => {
+  const script = document.createElement("script");
+  script.src = "https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js";
+  script.addEventListener("load", () => resolve(window.gsap));
+  script.addEventListener("error", () => resolve(null));
+  document.head.appendChild(script);
+});
+
+Promise.all([gsapReady, window.siteConfigPromise]).then(async ([gsap]) => {
+  const menu = document.getElementById("topMenu");
+  if (!gsap || !menu) return;
+  const { mountGooeyNav } = await import(new URL("gooey-nav.js", scriptBaseUrl).href);
+  mountGooeyNav(gsap, menu);
+}).catch(() => {});
+
+import(new URL("micro-slats.js", scriptBaseUrl).href)
+  .then(({ mountMicroSlats }) => mountMicroSlats())
+  .catch(() => {});
+
+Promise.all([gsapReady, window.siteConfigPromise.catch(() => {})]).then(async ([gsap]) => {
+  if (!gsap) return;
+  const { animateSiteContent } = await import(new URL("content-motion.js", scriptBaseUrl).href);
+  animateSiteContent(gsap);
+}).catch(() => {});

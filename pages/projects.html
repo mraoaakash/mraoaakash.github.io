@@ -8,18 +8,17 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <link rel="stylesheet" href="../site/styles.css">
 </head>
-<body>
+<body class="projects-page">
   <nav class="topbar" data-site-nav></nav>
 
-  <header class="hero">
+  <header class="hero" aria-labelledby="projects-title">
     <div class="container">
-      <p class="tag">Page</p>
-      <h1>Projects</h1>
+      <h1 id="projects-title">Projects</h1>
     </div>
   </header>
 
   <main class="container">
-    <section class="project-list" id="projectsList" aria-live="polite"></section>
+    <section class="project-list project-grid" id="projectsList" aria-labelledby="projects-title" aria-live="polite"></section>
   </main>
 
   <footer class="site-footer" data-site-footer></footer>

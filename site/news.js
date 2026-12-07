@@ -149,7 +149,7 @@ const initializeNews = async () => {
       return;
     }
 
-    renderNewsItems(homeNewsList, newsItems.slice(0, 5));
+    renderNewsItems(homeNewsList, newsItems.slice(0, 3));
     renderNewsItems(fullNewsList, newsItems, { showMedia: true });
   } catch {
     renderMessage(homeNewsList, "Unable to load news right now.");

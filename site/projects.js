@@ -7,9 +7,13 @@ const initializeProjects = async () => {
     const response = await fetch(window.resolveSiteUrl("content/projects.json"), { cache: "no-store" });
     if (!response.ok) throw new Error("Failed to fetch projects data.");
     const projects = await response.json();
+    const featuredIds = projectsList.dataset.featuredProjects?.split(" ");
+    const visibleProjects = featuredIds
+      ? featuredIds.map((id) => projects.find((project) => project.id === id)).filter(Boolean)
+      : projects;
     projectsList.innerHTML = "";
 
-    projects.forEach((project) => {
+    visibleProjects.forEach((project) => {
       const link = document.createElement("a");
       link.className = "project-item-link";
       link.href = window.resolveSiteUrl(project.url);
@@ -24,7 +28,7 @@ const initializeProjects = async () => {
       image.loading = "lazy";
 
       const content = document.createElement("div");
-      const title = document.createElement("h2");
+      const title = document.createElement(featuredIds ? "h3" : "h2");
       title.textContent = project.title;
       const summary = document.createElement("p");
       summary.textContent = project.summary;

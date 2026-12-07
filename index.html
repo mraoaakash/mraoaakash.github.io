@@ -12,28 +12,38 @@
 <body class="home-page">
   <nav class="topbar" data-site-nav></nav>
 
-  <header class="hero">
-    <div class="container">
+  <main class="container home-main">
+    <header class="hero">
       <div class="hero-layout">
         <div class="hero-copy">
-          <h1 id="aboutTitle">About</h1>
+          <h1 id="aboutTitle"><span class="hero-name">Aakash Rao</span></h1>
+          <p class="research-focus">Reliable Agentic AI for Biomedical Discovery</p>
           <p class="subtitle" id="aboutBio"></p>
           <div class="about-contact" id="aboutContact"></div>
+          <div class="social-links" id="socialLinks" aria-label="Social links"></div>
         </div>
-        <img class="profile-pic" id="profileImage" src="assets/prof_pic.jpg" alt="Profile photo">
+        <div class="hero-portrait">
+          <img class="profile-pic" id="profileImage" src="assets/prof_pic.jpg" alt="Aakash Rao profile photo">
+        </div>
       </div>
-      <section class="news-section" aria-labelledby="news-title">
-        <h2 id="news-title">News</h2>
-        <div class="news-scroll" id="homeNewsList" aria-label="Recent news" aria-live="polite"></div>
-        <p class="news-more"><a href="pages/news.html">View all news</a></p>
-      </section>
-      <div class="social-links" id="socialLinks" aria-label="Social links"></div>
-    </div>
-  </header>
+    </header>
+    <section class="featured-projects" aria-labelledby="featured-projects-title">
+      <h2 id="featured-projects-title">Featured projects</h2>
+      <div class="project-list" id="projectsList" data-featured-projects="project-tiagent project-orchid"></div>
+      <p class="section-more"><a href="pages/projects.html">View all projects</a></p>
+    </section>
+    <section class="news-section" aria-labelledby="news-title">
+      <h2 id="news-title">News</h2>
+      <div id="homeNewsList" aria-label="Recent news" aria-live="polite"></div>
+      <p class="section-more"><a href="pages/news.html">View all news</a></p>
+    </section>
+  </main>
 
   <footer class="site-footer" data-site-footer></footer>
 
   <script src="site/script.js"></script>
+  <script src="site/projects.js"></script>
   <script src="site/news.js"></script>
+  <script src="site/home-motion.js"></script>
 </body>
 </html>
